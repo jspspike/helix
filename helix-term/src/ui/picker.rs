@@ -2,9 +2,7 @@ mod handlers;
 mod query;
 
 use crate::{
-    alt,
     compositor::{self, Component, Compositor, Context, Event, EventResult},
-    ctrl, key, shift,
     ui::{
         self,
         document::{render_document, LinePos, TextRenderer},
@@ -45,7 +43,7 @@ use helix_core::{
     text_annotations::TextAnnotations, unicode::segmentation::UnicodeSegmentation, Position,
 };
 use helix_view::{
-    editor::Action,
+    editor::{Action, PickerAction},
     graphics::{CursorKind, Margin, Modifier, Rect},
     theme::Style,
     view::ViewPosition,
@@ -1084,32 +1082,34 @@ impl<I: 'static + Send + Sync, D: 'static + Send + Sync> Component for Picker<I,
             EventResult::Consumed(Some(callback))
         };
 
-        match key_event {
-            shift!(Tab) | key!(Up) | ctrl!('p') => {
+        let action = ctx.editor.config().picker_keys.get(&key_event).copied();
+
+        match action {
+            Some(PickerAction::MoveUp) => {
                 self.move_by(1, Direction::Backward);
             }
-            key!(Tab) | key!(Down) | ctrl!('n') => {
+            Some(PickerAction::MoveDown) => {
                 self.move_by(1, Direction::Forward);
             }
-            key!(PageDown) | ctrl!('d') => {
+            Some(PickerAction::PageDown) => {
                 self.page_down();
             }
-            key!(PageUp) | ctrl!('u') => {
+            Some(PickerAction::PageUp) => {
                 self.page_up();
             }
-            key!(Home) => {
+            Some(PickerAction::ToStart) => {
                 self.to_start();
             }
-            key!(End) => {
+            Some(PickerAction::ToEnd) => {
                 self.to_end();
             }
-            key!(Esc) | ctrl!('c') => return close_fn(self),
-            alt!(Enter) => {
+            Some(PickerAction::Close) => return close_fn(self),
+            Some(PickerAction::ConfirmNoClose) => {
                 if let Some(option) = self.selection() {
                     (self.callback_fn)(ctx, option, self.default_action);
                 }
             }
-            key!(Enter) => {
+            Some(PickerAction::Confirm) => {
                 // If the prompt has a history completion and is empty, use enter to accept
                 // that completion
                 if let Some(completion) = self
@@ -1144,22 +1144,22 @@ impl<I: 'static + Send + Sync, D: 'static + Send + Sync> Component for Picker<I,
                     return close_fn(self);
                 }
             }
-            ctrl!('s') => {
+            Some(PickerAction::HorizontalSplit) => {
                 if let Some(option) = self.selection() {
                     (self.callback_fn)(ctx, option, Action::HorizontalSplit);
                 }
                 return close_fn(self);
             }
-            ctrl!('v') => {
+            Some(PickerAction::VerticalSplit) => {
                 if let Some(option) = self.selection() {
                     (self.callback_fn)(ctx, option, Action::VerticalSplit);
                 }
                 return close_fn(self);
             }
-            ctrl!('t') => {
+            Some(PickerAction::TogglePreview) => {
                 self.toggle_preview();
             }
-            _ => {
+            None => {
                 self.prompt_handle_event(event, ctx);
             }
         }

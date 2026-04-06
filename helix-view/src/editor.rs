@@ -432,6 +432,9 @@ pub struct Config {
     /// Whether to enable Kitty Keyboard Protocol
     pub kitty_keyboard_protocol: KittyKeyboardProtocolConfig,
     pub buffer_picker: BufferPickerConfig,
+    /// Configurable keybindings for the picker UI.
+    #[serde(default)]
+    pub picker_keys: PickerKeyConfig,
     /// Whether to implicitly trust every workspace or not
     pub insecure: bool,
 }
@@ -459,6 +462,123 @@ impl PickerStartPosition {
     #[must_use]
     pub fn is_current(self) -> bool {
         matches!(self, Self::Current)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PickerAction {
+    MoveUp,
+    MoveDown,
+    PageUp,
+    PageDown,
+    ToStart,
+    ToEnd,
+    Close,
+    Confirm,
+    ConfirmNoClose,
+    HorizontalSplit,
+    VerticalSplit,
+    TogglePreview,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickerKeyConfig {
+    pub bindings: HashMap<KeyEvent, PickerAction>,
+}
+
+impl PickerKeyConfig {
+    pub fn get(&self, key: &KeyEvent) -> Option<&PickerAction> {
+        self.bindings.get(key)
+    }
+}
+
+impl Default for PickerKeyConfig {
+    fn default() -> Self {
+        use crate::keyboard::{KeyCode, KeyModifiers};
+
+        let mut bindings = HashMap::new();
+
+        let key = |code: KeyCode| KeyEvent {
+            code,
+            modifiers: KeyModifiers::NONE,
+        };
+        let ctrl = |code: KeyCode| KeyEvent {
+            code,
+            modifiers: KeyModifiers::CONTROL,
+        };
+        let shift = |code: KeyCode| KeyEvent {
+            code,
+            modifiers: KeyModifiers::SHIFT,
+        };
+        let alt = |code: KeyCode| KeyEvent {
+            code,
+            modifiers: KeyModifiers::ALT,
+        };
+
+        // Move up: Shift+Tab, Up, Ctrl-p
+        bindings.insert(shift(KeyCode::Tab), PickerAction::MoveUp);
+        bindings.insert(key(KeyCode::Up), PickerAction::MoveUp);
+        bindings.insert(ctrl(KeyCode::Char('p')), PickerAction::MoveUp);
+
+        // Move down: Tab, Down, Ctrl-n
+        bindings.insert(key(KeyCode::Tab), PickerAction::MoveDown);
+        bindings.insert(key(KeyCode::Down), PickerAction::MoveDown);
+        bindings.insert(ctrl(KeyCode::Char('n')), PickerAction::MoveDown);
+
+        // Page down: PageDown, Ctrl-d
+        bindings.insert(key(KeyCode::PageDown), PickerAction::PageDown);
+        bindings.insert(ctrl(KeyCode::Char('d')), PickerAction::PageDown);
+
+        // Page up: PageUp, Ctrl-u
+        bindings.insert(key(KeyCode::PageUp), PickerAction::PageUp);
+        bindings.insert(ctrl(KeyCode::Char('u')), PickerAction::PageUp);
+
+        // Start/End
+        bindings.insert(key(KeyCode::Home), PickerAction::ToStart);
+        bindings.insert(key(KeyCode::End), PickerAction::ToEnd);
+
+        // Close: Esc, Ctrl-c
+        bindings.insert(key(KeyCode::Esc), PickerAction::Close);
+        bindings.insert(ctrl(KeyCode::Char('c')), PickerAction::Close);
+
+        // Confirm: Enter
+        bindings.insert(key(KeyCode::Enter), PickerAction::Confirm);
+
+        // Confirm without closing: Alt+Enter
+        bindings.insert(alt(KeyCode::Enter), PickerAction::ConfirmNoClose);
+
+        // Splits: Ctrl-s, Ctrl-v
+        bindings.insert(ctrl(KeyCode::Char('s')), PickerAction::HorizontalSplit);
+        bindings.insert(ctrl(KeyCode::Char('v')), PickerAction::VerticalSplit);
+
+        // Toggle preview: Ctrl-t
+        bindings.insert(ctrl(KeyCode::Char('t')), PickerAction::TogglePreview);
+
+        Self { bindings }
+    }
+}
+
+impl Serialize for PickerKeyConfig {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        self.bindings.serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for PickerKeyConfig {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let overrides = HashMap::<KeyEvent, PickerAction>::deserialize(deserializer)?;
+        let mut config = Self::default();
+        for (key, action) in overrides {
+            config.bindings.insert(key, action);
+        }
+        Ok(config)
     }
 }
 
@@ -1156,6 +1276,7 @@ impl Default for Config {
             rainbow_brackets: false,
             kitty_keyboard_protocol: Default::default(),
             buffer_picker: BufferPickerConfig::default(),
+            picker_keys: PickerKeyConfig::default(),
             insecure: false,
         }
     }

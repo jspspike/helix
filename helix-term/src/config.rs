@@ -193,4 +193,78 @@ mod tests {
         let default_keys = Config::default().keys;
         assert_eq!(default_keys, keymap::default());
     }
+
+    #[test]
+    fn picker_keys_defaults() {
+        use helix_view::editor::{PickerAction, PickerKeyConfig};
+        use helix_view::input::KeyEvent;
+
+        let config = Config::load_test("");
+        let picker_keys = &config.editor.picker_keys;
+
+        // Verify default bindings exist
+        let ctrl_n: KeyEvent = "C-n".parse().unwrap();
+        let ctrl_p: KeyEvent = "C-p".parse().unwrap();
+        let tab: KeyEvent = "tab".parse().unwrap();
+        let up: KeyEvent = "up".parse().unwrap();
+        let esc: KeyEvent = "esc".parse().unwrap();
+        let enter: KeyEvent = "ret".parse().unwrap();
+
+        assert_eq!(picker_keys.get(&ctrl_n), Some(&PickerAction::MoveDown));
+        assert_eq!(picker_keys.get(&ctrl_p), Some(&PickerAction::MoveUp));
+        assert_eq!(picker_keys.get(&tab), Some(&PickerAction::MoveDown));
+        assert_eq!(picker_keys.get(&up), Some(&PickerAction::MoveUp));
+        assert_eq!(picker_keys.get(&esc), Some(&PickerAction::Close));
+        assert_eq!(picker_keys.get(&enter), Some(&PickerAction::Confirm));
+
+        // Verify same as Default trait
+        assert_eq!(*picker_keys, PickerKeyConfig::default());
+    }
+
+    #[test]
+    fn picker_keys_override_merges_with_defaults() {
+        use helix_view::editor::PickerAction;
+        use helix_view::input::KeyEvent;
+
+        let config = Config::load_test(
+            r#"
+            [editor.picker-keys]
+            "C-j" = "move-down"
+            "C-k" = "move-up"
+        "#,
+        );
+        let picker_keys = &config.editor.picker_keys;
+
+        // User overrides should be present
+        let ctrl_j: KeyEvent = "C-j".parse().unwrap();
+        let ctrl_k: KeyEvent = "C-k".parse().unwrap();
+        assert_eq!(picker_keys.get(&ctrl_j), Some(&PickerAction::MoveDown));
+        assert_eq!(picker_keys.get(&ctrl_k), Some(&PickerAction::MoveUp));
+
+        // Defaults should still be present
+        let esc: KeyEvent = "esc".parse().unwrap();
+        let enter: KeyEvent = "ret".parse().unwrap();
+        let tab: KeyEvent = "tab".parse().unwrap();
+        assert_eq!(picker_keys.get(&esc), Some(&PickerAction::Close));
+        assert_eq!(picker_keys.get(&enter), Some(&PickerAction::Confirm));
+        assert_eq!(picker_keys.get(&tab), Some(&PickerAction::MoveDown));
+    }
+
+    #[test]
+    fn picker_keys_override_replaces_existing_binding() {
+        use helix_view::editor::PickerAction;
+        use helix_view::input::KeyEvent;
+
+        // Override Tab to do something different
+        let config = Config::load_test(
+            r#"
+            [editor.picker-keys]
+            "tab" = "toggle-preview"
+        "#,
+        );
+        let picker_keys = &config.editor.picker_keys;
+
+        let tab: KeyEvent = "tab".parse().unwrap();
+        assert_eq!(picker_keys.get(&tab), Some(&PickerAction::TogglePreview));
+    }
 }
